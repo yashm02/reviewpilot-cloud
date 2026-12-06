@@ -1,0 +1,87 @@
+# The whole service on one machine: Postgres, API, workers, Prometheus, Grafana.
+#
+#   docker compose up -d --build                      # real GitHub App + real LLM (.env)
+#   docker compose -f compose.yaml -f compose.loadtest.yaml up -d --build --scale worker=4
+#                                                     # fake GitHub + fake LLM, for load tests
+#
+# Grafana: http://localhost:3000 (dashboard "ReviewPilot Cloud"), Prometheus: :9090.
+
+x-app: &app
+  image: reviewpilot-cloud:dev
+  build: .
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment: &app-env
+    RPCLOUD_DATABASE_URL: postgresql://rpcloud:${POSTGRES_PASSWORD:-rpcloud}@db:5432/rpcloud
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rpcloud
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rpcloud}
+      POSTGRES_DB: rpcloud
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rpcloud"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *app
+    command: ["rpcloud", "api"]
+    ports:
+      - "${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    <<: *app
+    command: ["rpcloud", "worker"]
+    stop_grace_period: 10m  # let running reviews finish on deploy (graceful shutdown)
+    environment:
+      <<: *app-env
+      # ReviewPilot's sandbox starts containers on the HOST's Docker. Paths passed to
+      # `docker run -v` are host paths, so the work folder is mounted at the same path
+      # inside the worker and used as its temp dir.
+      TMPDIR: /tmp/rp-sandbox
+    user: root  # needs the Docker socket; see docs/DESIGN.md "Sandbox on a shared host"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/rp-sandbox:/tmp/rp-sandbox
+
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    restart: unless-stopped
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    restart: unless-stopped
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  pgdata:

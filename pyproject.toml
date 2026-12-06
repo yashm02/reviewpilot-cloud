@@ -1,0 +1,51 @@
+[project]
+name = "reviewpilot-cloud"
+version = "0.1.0"
+description = "ReviewPilot as a service: a GitHub App with a Postgres job queue, workers, metrics and load tests."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "reviewpilot",
+    "fastapi>=0.124",
+    "uvicorn[standard]>=0.38",
+    "psycopg[binary,pool]>=3.3",
+    "prometheus-client>=0.23",
+    "httpx>=0.28",
+    "pyjwt[crypto]>=2.10",
+    "pydantic-settings>=2.12",
+]
+
+[project.scripts]
+rpcloud = "rpcloud.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0",
+    "ruff>=0.17",
+    "locust>=2.42",
+]
+
+[tool.uv.sources]
+reviewpilot = { path = "vendor/reviewpilot-0.2.0-py3-none-any.whl" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rpcloud"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "BLE", "RUF", "UP"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E501"]
+"loadtest/**" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

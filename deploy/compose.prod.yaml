@@ -1,0 +1,37 @@
+# Production overlay for the single VM: HTTPS via Caddy, no ports exposed except
+# 80/443, and memory caps that fit a small machine.
+#   docker compose -f compose.yaml -f deploy/compose.prod.yaml up -d
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_HOST: ${SITE_HOST}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api]
+
+  api:
+    ports: !reset []
+    mem_limit: 256m
+
+  worker:
+    mem_limit: 512m
+    volumes:
+      - ./github-app.pem:/run/secrets/github-app.pem:ro
+
+  db:
+    mem_limit: 256m
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
+
+  prometheus:
+    mem_limit: 200m
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+
+  grafana:
+    mem_limit: 200m
+
+volumes:
+  caddy_data:

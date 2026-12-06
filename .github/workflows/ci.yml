@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: rpcloud
+          POSTGRES_PASSWORD: rpcloud
+          POSTGRES_DB: rpcloud
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rpcloud" --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Lint
+        run: |
+          uv run ruff check src tests loadtest
+          uv run ruff format --check src tests loadtest
+      - name: Unit and integration tests (real Postgres, fake GitHub, fake LLM)
+        run: uv run pytest -q
+
+  e2e:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Build the image
+        run: docker build -t reviewpilot-cloud:dev .
+      - name: Smoke test the real containers (30 webhooks -> 30 reviews, no duplicates)
+        run: uv run python loadtest/run.py smoke
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.loadtest.yaml logs --tail 200
+
+  publish:
+    needs: e2e
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push ghcr.io/<owner>/reviewpilot-cloud:<sha> and :latest
+        run: |
+          IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/reviewpilot-cloud
+          docker build -t "$IMAGE:${GITHUB_SHA::12}" -t "$IMAGE:latest" .
+          docker push "$IMAGE:${GITHUB_SHA::12}"
+          docker push "$IMAGE:latest"

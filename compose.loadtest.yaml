@@ -1,0 +1,39 @@
+# Load-test overlay: a fake GitHub and a fake LLM, so the test measures the service
+# itself (webhooks, queue, workers, GitHub calls) at zero API cost.
+#   docker compose -f compose.yaml -f compose.loadtest.yaml up -d --build --scale worker=4
+
+x-loadtest-env: &lt-env
+  RPCLOUD_DATABASE_URL: postgresql://rpcloud:${POSTGRES_PASSWORD:-rpcloud}@db:5432/rpcloud
+  RPCLOUD_GITHUB_API_URL: http://fake-github:8100
+  RPCLOUD_GITHUB_APP_ID: "1"
+  RPCLOUD_GITHUB_WEBHOOK_SECRET: loadtest-secret
+  RPCLOUD_ADMIN_TOKEN: loadtest-admin
+  RPCLOUD_REVIEWER: fake
+  RPCLOUD_FAKE_LLM_SECONDS: ${FAKE_LLM_SECONDS:-2}
+  RPCLOUD_WORKER_THREADS: ${WORKER_THREADS:-4}
+  RPCLOUD_PER_INSTALLATION_CONCURRENCY: "1000"
+  RPCLOUD_DAILY_REVIEWS_PER_INSTALLATION: "1000000"
+  RPCLOUD_RETRY_BASE_SECONDS: "2"
+  RPCLOUD_LEASE_SECONDS: ${LEASE_SECONDS:-60}
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:55433:5432"  # the load-test harness reads job timings directly
+
+  fake-github:
+    image: reviewpilot-cloud:dev
+    command: ["rpcloud", "fake-github", "--port", "8100"]
+    environment:
+      FAKE_GH_LATENCY_MS: ${FAKE_GH_LATENCY_MS:-50}
+      FAKE_GH_ERROR_RATE: ${FAKE_GH_ERROR_RATE:-0}
+    ports:
+      - "127.0.0.1:8100:8100"
+
+  api:
+    environment: *lt-env
+
+  worker:
+    environment: *lt-env
+    user: app  # the fake LLM never starts sandbox containers
+    volumes: !reset []

@@ -1,0 +1,22 @@
+# Alerts that page a person. Each one is a symptom users feel, not a cause.
+groups:
+  - name: reviewpilot
+    rules:
+      - alert: ReviewsBackingUp
+        expr: rp_queue_oldest_ready_seconds > 600
+        for: 5m
+        annotations:
+          summary: "A review has waited over 10 minutes to start: add workers or check for a stuck dependency."
+      - alert: JobsDying
+        expr: increase(rp_jobs_finished_total{result="dead"}[30m]) > 3
+        annotations:
+          summary: "Reviews are failing permanently (dead-letter). Check /admin/stats and the worker logs."
+      - alert: NoWorkers
+        expr: count(up{job="worker"} == 1) == 0 or absent(up{job="worker"})
+        for: 2m
+        annotations:
+          summary: "No worker is running: reviews are queueing but nothing processes them."
+      - alert: BadWebhookSignatures
+        expr: increase(rp_webhooks_total{outcome="bad_signature"}[10m]) > 20
+        annotations:
+          summary: "Many webhooks with bad signatures: wrong secret after a rotation, or someone probing the endpoint."

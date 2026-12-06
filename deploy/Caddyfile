@@ -1,0 +1,12 @@
+# HTTPS in front of the API. Caddy gets a Let's Encrypt certificate for
+# SITE_HOST automatically (e.g. 34-1-2-3.sslip.io, a free DNS name for an IP).
+{$SITE_HOST} {
+	encode gzip
+	@public path /webhooks/github /healthz
+	handle @public {
+		reverse_proxy api:8000
+	}
+	handle {
+		respond "not found" 404
+	}
+}

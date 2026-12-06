@@ -1,0 +1,13 @@
+# Check the Docker-out-of-Docker sandbox path: the fake reviewer runs the PR's tests
+# in ReviewPilot's sandbox container, started by the worker through the host's Docker.
+#   docker compose -f compose.yaml -f compose.loadtest.yaml -f loadtest/compose.sandbox.yaml up -d
+services:
+  worker:
+    user: root
+    environment:
+      RPCLOUD_FAKE_LLM_RUN_TESTS: "true"
+      REVIEWPILOT_SANDBOX: docker
+      TMPDIR: /tmp/rp-sandbox
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/rp-sandbox:/tmp/rp-sandbox
