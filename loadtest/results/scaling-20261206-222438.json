@@ -1,0 +1,122 @@
+[
+  {
+    "workers": 1,
+    "threads_per_worker": 4,
+    "llm_seconds": 2.0,
+    "sent": 400,
+    "statuses": {
+      "202": 400
+    },
+    "api_p50_ms": 5.3,
+    "api_p95_ms": 12.0,
+    "api_p99_ms": 43.1,
+    "drain_s": 247.9,
+    "jobs": 400,
+    "by_status": {
+      "done": 400
+    },
+    "reviewed": 400,
+    "retried_jobs": 0,
+    "extra_attempts": 0,
+    "throughput_per_min": 94.2,
+    "queue_wait_p50_s": 123.77,
+    "queue_wait_p95_s": 234.54,
+    "e2e_p50_s": 126.3,
+    "e2e_p95_s": 237.08,
+    "e2e_max_s": 247.03,
+    "reviews_posted": 400,
+    "duplicate_reviews": 0,
+    "github_calls": 3221,
+    "github_injected_errors": 0
+  },
+  {
+    "workers": 2,
+    "threads_per_worker": 4,
+    "llm_seconds": 2.0,
+    "sent": 400,
+    "statuses": {
+      "202": 400
+    },
+    "api_p50_ms": 5.8,
+    "api_p95_ms": 16.1,
+    "api_p99_ms": 41.0,
+    "drain_s": 122.3,
+    "jobs": 400,
+    "by_status": {
+      "done": 400
+    },
+    "reviewed": 400,
+    "retried_jobs": 0,
+    "extra_attempts": 0,
+    "throughput_per_min": 185.4,
+    "queue_wait_p50_s": 60.95,
+    "queue_wait_p95_s": 114.01,
+    "e2e_p50_s": 63.51,
+    "e2e_p95_s": 116.57,
+    "e2e_max_s": 121.6,
+    "reviews_posted": 400,
+    "duplicate_reviews": 0,
+    "github_calls": 3241,
+    "github_injected_errors": 0
+  },
+  {
+    "workers": 4,
+    "threads_per_worker": 4,
+    "llm_seconds": 2.0,
+    "sent": 400,
+    "statuses": {
+      "202": 400
+    },
+    "api_p50_ms": 5.9,
+    "api_p95_ms": 20.3,
+    "api_p99_ms": 49.6,
+    "drain_s": 58.7,
+    "jobs": 400,
+    "by_status": {
+      "done": 400
+    },
+    "reviewed": 400,
+    "retried_jobs": 0,
+    "extra_attempts": 0,
+    "throughput_per_min": 362.9,
+    "queue_wait_p50_s": 28.55,
+    "queue_wait_p95_s": 53.6,
+    "e2e_p50_s": 31.12,
+    "e2e_p95_s": 56.16,
+    "e2e_max_s": 58.45,
+    "reviews_posted": 400,
+    "duplicate_reviews": 0,
+    "github_calls": 3281,
+    "github_injected_errors": 0
+  },
+  {
+    "workers": 8,
+    "threads_per_worker": 4,
+    "llm_seconds": 2.0,
+    "sent": 400,
+    "statuses": {
+      "202": 400
+    },
+    "api_p50_ms": 9.1,
+    "api_p95_ms": 181.2,
+    "api_p99_ms": 397.8,
+    "drain_s": 29.0,
+    "jobs": 400,
+    "by_status": {
+      "done": 400
+    },
+    "reviewed": 400,
+    "retried_jobs": 0,
+    "extra_attempts": 0,
+    "throughput_per_min": 652.8,
+    "queue_wait_p50_s": 13.79,
+    "queue_wait_p95_s": 24.25,
+    "e2e_p50_s": 16.39,
+    "e2e_p95_s": 26.84,
+    "e2e_max_s": 28.91,
+    "reviews_posted": 400,
+    "duplicate_reviews": 0,
+    "github_calls": 3356,
+    "github_injected_errors": 0
+  }
+]

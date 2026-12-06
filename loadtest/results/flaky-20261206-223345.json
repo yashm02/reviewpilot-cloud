@@ -1,0 +1,23 @@
+[
+  {
+    "experiment": "10% of GitHub API calls fail with 502",
+    "drain_s": 42.9,
+    "jobs": 200,
+    "by_status": {
+      "done": 200
+    },
+    "reviewed": 200,
+    "retried_jobs": 25,
+    "extra_attempts": 29,
+    "throughput_per_min": 259.6,
+    "queue_wait_p50_s": 15.39,
+    "queue_wait_p95_s": 28.79,
+    "e2e_p50_s": 20.43,
+    "e2e_p95_s": 37.28,
+    "e2e_max_s": 44.57,
+    "reviews_posted": 200,
+    "duplicate_reviews": 0,
+    "github_calls": 2107,
+    "github_injected_errors": 231
+  }
+]

@@ -1,0 +1,25 @@
+[
+  {
+    "experiment": "kill 1 of 4 workers (SIGKILL) mid-run",
+    "lease_s": 20,
+    "killed_at_s": 5.3,
+    "drain_s": 38.2,
+    "jobs": 200,
+    "by_status": {
+      "done": 200
+    },
+    "reviewed": 200,
+    "retried_jobs": 4,
+    "extra_attempts": 4,
+    "throughput_per_min": 287.2,
+    "queue_wait_p50_s": 16.91,
+    "queue_wait_p95_s": 33.08,
+    "e2e_p50_s": 19.46,
+    "e2e_p95_s": 35.64,
+    "e2e_max_s": 40.93,
+    "reviews_posted": 200,
+    "duplicate_reviews": 0,
+    "github_calls": 1697,
+    "github_injected_errors": 0
+  }
+]

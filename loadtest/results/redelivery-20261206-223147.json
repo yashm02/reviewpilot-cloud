@@ -1,0 +1,30 @@
+[
+  {
+    "experiment": "every webhook delivered twice",
+    "sent": 400,
+    "statuses": {
+      "202": 400
+    },
+    "api_p50_ms": 6.6,
+    "api_p95_ms": 106.9,
+    "api_p99_ms": 153.5,
+    "drain_s": 28.2,
+    "jobs": 200,
+    "by_status": {
+      "done": 200
+    },
+    "reviewed": 200,
+    "retried_jobs": 0,
+    "extra_attempts": 0,
+    "throughput_per_min": 342.4,
+    "queue_wait_p50_s": 15.1,
+    "queue_wait_p95_s": 26.64,
+    "e2e_p50_s": 17.71,
+    "e2e_p95_s": 29.19,
+    "e2e_max_s": 31.46,
+    "reviews_posted": 200,
+    "duplicate_reviews": 0,
+    "github_calls": 1679,
+    "github_injected_errors": 0
+  }
+]
