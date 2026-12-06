@@ -8,6 +8,8 @@ GitHub ──signed webhook──► API ──INSERT──► Postgres job queu
 Prometheus + Grafana: traffic, queue depth, latency, errors, LLM tokens
 ```
 
+![Grafana dashboard during a load test: 500 webhooks, 4 workers, 3% of GitHub calls failing](docs/img/grafana.png)
+
 ## Results (local load and chaos tests)
 
 Simulated 2-second reviews, 400 webhooks at 50/s, 4 threads per worker container:
