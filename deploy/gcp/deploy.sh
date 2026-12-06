@@ -14,8 +14,9 @@ IP=$(gcloud compute instances describe "$NAME" --project "$PROJECT" --zone "$ZON
   --format 'value(networkInterfaces[0].accessConfigs[0].natIP)')
 HOST="${IP//./-}.sslip.io"
 
-docker buildx build --platform linux/amd64 -t reviewpilot-cloud:dev --load .
-docker save reviewpilot-cloud:dev | gzip > /tmp/rpcloud-image.tar.gz
+# A separate tag, so the local (arm64) dev image is not replaced by the amd64 one.
+docker buildx build --platform linux/amd64 -t reviewpilot-cloud:amd64 --load .
+docker save reviewpilot-cloud:amd64 | gzip > /tmp/rpcloud-image.tar.gz
 tar czf /tmp/rpcloud-bundle.tgz compose.yaml deploy/compose.prod.yaml deploy/Caddyfile \
   deploy/prometheus.yml deploy/alerts.yml deploy/grafana
 SSH=(gcloud compute ssh "$NAME" --project "$PROJECT" --zone "$ZONE" --command)
@@ -28,6 +29,7 @@ gcloud compute scp /tmp/rpcloud-image.tar.gz /tmp/rpcloud-bundle.tgz deploy/gcp/
   sudo cp /tmp/prod.env .env && echo SITE_HOST=$HOST | sudo tee -a .env >/dev/null
   sudo install -m 0444 /tmp/github-app.pem github-app.pem && rm -f /tmp/github-app.pem /tmp/prod.env
   gunzip -c /tmp/rpcloud-image.tar.gz | sudo docker load
+  sudo docker tag reviewpilot-cloud:amd64 reviewpilot-cloud:dev
   # ReviewPilot's sandbox image (tests run in it), built once on the VM
   sudo docker image inspect reviewpilot-sandbox:2 >/dev/null 2>&1 || sudo docker compose -f compose.yaml \
     run --rm --no-deps worker python -c 'from reviewpilot.sandbox import build_image; build_image()' 

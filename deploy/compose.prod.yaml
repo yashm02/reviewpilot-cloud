@@ -16,6 +16,9 @@ services:
   api:
     ports: !reset []
     mem_limit: 256m
+    healthcheck:  # a small shared-CPU VM sometimes needs more than 3 s to answer
+      timeout: 10s
+      interval: 15s
 
   worker:
     mem_limit: 512m
