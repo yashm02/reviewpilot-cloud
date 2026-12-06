@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-github
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: fake-github}
+  template:
+    metadata:
+      labels: {app: fake-github}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: fake-github
+          image: reviewpilot-cloud
+          command: [rpcloud, fake-github, --port, "8100"]
+          env:
+            - {name: FAKE_GH_LATENCY_MS, value: "50"}
+            - {name: FAKE_GH_ERROR_RATE, value: "0"}
+          ports: [{name: http, containerPort: 8100}]
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-github
+spec:
+  selector: {app: fake-github}
+  ports: [{name: http, port: 8100, targetPort: http}]

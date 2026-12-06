@@ -1,0 +1,36 @@
+# Local cluster (kind) with a fake GitHub and a fake LLM: no keys, no cost.
+#   kubectl apply -k deploy/k8s/overlays/local
+# The secrets below are throwaway values for this local overlay only.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: reviewpilot
+resources:
+  - ../../base
+  - fake-github.yaml
+  - nodeports.yaml
+images:
+  - {name: reviewpilot-cloud, newName: reviewpilot-cloud, newTag: dev}
+configMapGenerator:
+  - name: rpcloud-config
+    behavior: merge
+    literals:
+      - RPCLOUD_REVIEWER=fake
+      - RPCLOUD_FAKE_LLM_SECONDS=2
+      - RPCLOUD_GITHUB_API_URL=http://fake-github:8100
+      - RPCLOUD_GITHUB_APP_ID=1
+      - RPCLOUD_PER_INSTALLATION_CONCURRENCY=1000
+      - RPCLOUD_DAILY_REVIEWS_PER_INSTALLATION=1000000
+      - RPCLOUD_RETRY_BASE_SECONDS=2
+      - RPCLOUD_LEASE_SECONDS=30
+secretGenerator:
+  - name: rpcloud-app
+    literals:
+      - RPCLOUD_DATABASE_URL=postgresql://rpcloud:rpcloud@postgres:5432/rpcloud
+      - RPCLOUD_GITHUB_WEBHOOK_SECRET=loadtest-secret
+      - RPCLOUD_ADMIN_TOKEN=loadtest-admin
+  - name: rpcloud-db
+    literals:
+      - POSTGRES_PASSWORD=rpcloud
+      - KEDA_CONNECTION=host=postgres.reviewpilot.svc.cluster.local port=5432 user=rpcloud password=rpcloud dbname=rpcloud sslmode=disable
+generatorOptions:
+  disableNameSuffixHash: true

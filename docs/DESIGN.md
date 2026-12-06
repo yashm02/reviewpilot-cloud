@@ -112,16 +112,36 @@ Simulated LLM time: 2 s per review. GitHub: a local fake with 50 ms latency per 
 | Every webhook delivered twice | 400 deliveries → 200 jobs → 200 reviews, **0 duplicates** (the second insert hits the unique de-duplication key) |
 | Sandbox through the host's Docker, from inside a worker container | The worker ran the PR's tests in a `reviewpilot-sandbox` container; the test passed |
 
-## 5. Scaling path
+## 5. Kubernetes and Terraform
+
+**Kubernetes** (`deploy/k8s/`, tried on a local kind cluster and in CI):
+- **What runs where:** the API is a stateless Deployment (2+ replicas, PodDisruptionBudget, `maxUnavailable: 0`). Workers are a Deployment. Postgres is a StatefulSet with a volume; in production it would be Cloud SQL.
+- **Autoscaling on the queue, not CPU.** Workers mostly wait on the LLM and GitHub, so CPU says little about the backlog. KEDA runs `SELECT count(*) FROM jobs WHERE status = 'running' OR (status = 'queued' AND run_after <= now())` and sets replicas to ceil(count / 4), 4 being the threads per pod. Scale-up adds up to 4 pods per 15 s; scale-down removes 1 pod a minute after 2 quiet minutes, so a short lull does not shed workers that are about to be needed.
+- **Probes:** readiness checks the database (`/readyz`), so a pod gets no traffic until it can enqueue. Liveness is process-only (`/healthz`), so a database outage does not make Kubernetes restart every API pod, which would only add load.
+- **Shutdown:** scale-downs and deploys send SIGTERM. The worker stops claiming, finishes its running jobs and exits; `terminationGracePeriodSeconds` covers a full lease. A pod that dies without warning is covered by leases, as on Compose.
+- **Hardening:** non-root, read-only root filesystem, all capabilities dropped, seccomp RuntimeDefault, secrets from Kubernetes Secrets.
+- **The sandbox is the open problem.** On Compose, workers start sandbox containers through the host's Docker socket. On Kubernetes that would mean mounting the node's container runtime into a pod, which is root on the node. The right design is a sandbox per job: a Kubernetes Job in a gVisor or Kata RuntimeClass, with no network. The local overlay uses the fake reviewer.
+
+| Experiment (kind, 1 node, 4 GB Docker VM) | Result |
+|---|---|
+| 400 webhooks at 50/s, starting from 1 worker | First scale-up decision after 12 s, 8 workers ready at 50 s, 400/400 reviewed, 0 duplicates |
+| Force-delete a worker pod mid-run | 200/200, its 4 in-flight jobs retried after lease expiry, 0 duplicates |
+| `kubectl rollout restart` of the workers mid-run | 200/200, 0 retries (graceful hand-over), 0 duplicates |
+
+Throughput there (143 reviews a minute at 8 workers) is not comparable with section 4: the cluster's own API server, kubelet and container runtime used about 2.5 of the laptop's 8 cores.
+
+**Terraform** (`deploy/terraform/`): the VM, its startup script, service account and firewall rule. The running deployment was imported (`terraform import`) and `terraform plan` reports no changes, so the code is an exact description of production. State is local and gitignored; a team would keep it in a GCS bucket with locking.
+
+## 6. Scaling path
 
 | Load | Change |
 |---|---|
 | Today | One VM: API, workers, Postgres, Prometheus, Grafana in Docker Compose |
-| 10× | Managed Postgres (Cloud SQL) with PgBouncer. API on Cloud Run (scales to zero). Workers on a managed instance group that autoscales on `rp_queue_oldest_ready_seconds` |
+| 10× | Managed Postgres (Cloud SQL) with PgBouncer. The Kubernetes manifests on GKE: API replicas behind a load balancer, workers autoscaled by KEDA on queue depth (section 5) |
 | 100× | Sandbox per job in microVMs. Pub/Sub for fan-out, with Postgres as the system of record. Per-tenant token budgets enforced before the LLM call. Cache reviews of identical diffs |
 | Cost | The LLM dominates cost. Claude prompt caching cuts the repeated system prompt and tool definitions. Use a cheaper model for small diffs and a stronger one when the risk score is high |
 
-## 6. What I would add next
+## 7. What I would add next
 
 - Per-tenant API keys and a usage page.
 - OpenTelemetry traces across API → queue → worker → GitHub/LLM.

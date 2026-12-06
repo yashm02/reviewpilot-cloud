@@ -1,6 +1,6 @@
 # How ReviewPilot Cloud works: study guide and interview prep
 
-Read [`DESIGN.md`](DESIGN.md) first: it has the architecture, the decisions and the numbers. This guide explains each idea simply, lists the questions an interviewer is likely to ask, and ends with a self-test of 30 multiple-choice and 10 true/false questions.
+Read [`DESIGN.md`](DESIGN.md) first: it has the architecture, the decisions and the numbers. This guide explains each idea simply, lists the questions an interviewer is likely to ask, and ends with a self-test of 35 multiple-choice and 15 true/false questions.
 
 ---
 
@@ -102,6 +102,30 @@ Read [`DESIGN.md`](DESIGN.md) first: it has the architecture, the decisions and 
 - Untrusted code runs only in the sandbox.
 - The Docker socket is root-equivalent, so workers run on dedicated machines; per-job microVMs are the next step.
 - Admin endpoints need a token. Secrets live in env files that are never committed.
+
+**Q: How does it run on Kubernetes, and how does it scale?**
+- API: a stateless Deployment with 2+ replicas behind a Service. Workers: a Deployment. Postgres: a StatefulSet (Cloud SQL in production).
+- KEDA scales workers on the queue itself: it asks Postgres how many jobs are running or ready, and sets replicas to that number divided by 4 (threads per pod), between 1 and 8.
+- Measured on a local cluster: the first scale-up decision 12 s into a 400-webhook burst, 8 workers ready at 50 s, every review posted once.
+
+**Q: Why scale on queue depth instead of CPU?**
+- Workers spend most of their time waiting for the LLM and GitHub, so CPU stays low even with a huge backlog.
+- Queue depth is the actual demand, so it is the right signal.
+
+**Q: What is the difference between the readiness and liveness probes?**
+- Readiness (`/readyz`) checks the database: a pod that cannot enqueue gets no traffic.
+- Liveness (`/healthz`) only checks the process. If it checked the database, an outage would make Kubernetes restart every pod, adding load for no gain.
+
+**Q: What happens to running reviews during a deploy?**
+- Kubernetes sends SIGTERM. The worker stops claiming new jobs, finishes the ones it has, and exits. The grace period (15 minutes) covers a full lease.
+- Measured: a rolling restart mid-run needed 0 retries and caused 0 duplicates. A pod deleted without warning lost nothing either: its 4 jobs came back when their leases expired.
+
+**Q: What did Terraform add?**
+- The VM, firewall and startup script as reviewable code instead of a shell script.
+- I imported the running deployment and `terraform plan` showed no changes, which proves the code matches production. `terraform destroy` removes it all.
+
+**Q: What is still missing on Kubernetes?**
+- The test sandbox. On Compose it uses the host's Docker socket, which on Kubernetes would mean root on the node. The fix is a sandbox per job: a Kubernetes Job in a gVisor or Kata runtime with no network.
 
 ## 5. Self-test (answers hidden; pick one)
 
@@ -256,3 +280,40 @@ A) DNS B) Postgres connections (workers × pool size vs max_connections): add Pg
 
 **40.** Postgres-as-queue would need replacing before reaching 650 reviews a minute.
 <details><summary>Answer</summary>False: the measured limit was CPU; Postgres handles far more.</details>
+
+### Kubernetes and Terraform
+
+**41. What does KEDA scale the workers on?**
+A) CPU usage B) Memory usage C) Queue depth: running plus ready jobs, from Postgres D) The number of API requests
+<details><summary>Answer</summary>C</details>
+
+**42. With 4 threads per worker pod and 20 jobs running or ready, how many worker pods does KEDA ask for?**
+A) 4 B) 5 C) 20 D) 80
+<details><summary>Answer</summary>B (20 / 4 = 5, within the 1–8 limit)</details>
+
+**43. Why does the liveness probe not check the database?**
+A) It would be too slow B) A database outage would restart every pod and add load for no gain C) Kubernetes forbids it D) The database has no health endpoint
+<details><summary>Answer</summary>B</details>
+
+**44. During `kubectl rollout restart` of the workers, how many jobs needed a retry?**
+A) All of them B) About half C) The ones in flight D) None: each pod finished its jobs on SIGTERM
+<details><summary>Answer</summary>D</details>
+
+**45. A worker pod is force-deleted with no grace period. What recovers its jobs?**
+A) Kubernetes restarts the job B) The lease expires and the jobs are retried C) KEDA D) GitHub redelivers the webhook
+<details><summary>Answer</summary>B</details>
+
+**46.** `terraform plan` showing "No changes" after importing the VM means the code matches what is running.
+<details><summary>Answer</summary>True</details>
+
+**47.** Scaling on CPU would work well for these workers.
+<details><summary>Answer</summary>False: they mostly wait on the LLM and GitHub, so CPU stays low with a big backlog.</details>
+
+**48.** The API's PodDisruptionBudget keeps at least one API pod running during node maintenance.
+<details><summary>Answer</summary>True</details>
+
+**49.** On Kubernetes, mounting the node's container runtime into worker pods is a safe way to run the test sandbox.
+<details><summary>Answer</summary>False: it is root-equivalent on the node. Use a per-job sandbox (gVisor or Kata) instead.</details>
+
+**50.** The throughput measured on the local kind cluster should be compared directly with the Docker Compose results.
+<details><summary>Answer</summary>False: Kubernetes' own components used about 2.5 of the 8 cores on the laptop; those runs test behaviour, not speed.</details>

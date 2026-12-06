@@ -1,0 +1,48 @@
+# Workers claim jobs with SELECT ... FOR UPDATE SKIP LOCKED. KEDA (keda.yaml) sets the
+# replica count from queue depth. On SIGTERM a worker stops claiming and finishes its
+# running jobs, so scale-downs and rolling updates lose nothing; the grace period covers
+# a full lease. A pod killed without warning is covered by leases: the job is retried.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: worker}
+  template:
+    metadata:
+      labels: {app: worker}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "9100"}
+    spec:
+      terminationGracePeriodSeconds: 900
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:                     # start only once Postgres answers (no crash-restart at boot)
+        - name: wait-for-db
+          image: postgres:17-alpine
+          command: [sh, -c, "until pg_isready -h postgres -U rpcloud -t 2; do sleep 1; done"]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      containers:
+        - name: worker
+          image: reviewpilot-cloud
+          command: [rpcloud, worker]
+          ports: [{name: metrics, containerPort: 9100}]
+          envFrom:
+            - configMapRef: {name: rpcloud-config}
+            - secretRef: {name: rpcloud-app}
+          livenessProbe:
+            httpGet: {path: /metrics, port: metrics}
+            periodSeconds: 15
+            failureThreshold: 4
+          resources:
+            requests: {cpu: 200m, memory: 192Mi}
+            limits: {memory: 768Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]

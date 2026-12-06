@@ -27,6 +27,16 @@ Simulated 2-second reviews, 400 webhooks at 50/s, 4 threads per worker container
 | 10% of GitHub API calls fail | 200/200 reviewed after adding request-level retries (before the fix: 10 lost). 0 duplicates |
 | Every webhook delivered twice | 400 deliveries → 200 reviews, 0 duplicates |
 
+**On Kubernetes** (local kind cluster, KEDA scaling workers on queue depth, 1 to 8 pods):
+
+| Test | Result |
+|---|---|
+| Burst of 400 webhooks on 1 worker | KEDA asked for more workers 12 s in and had 8 ready at 50 s. 400/400 reviewed, 0 duplicates |
+| A worker pod force-deleted mid-run (no SIGTERM) | 200/200 reviewed: its 4 in-flight jobs were retried after their leases expired. 0 duplicates |
+| Rolling restart of every worker mid-run (a deploy) | 200/200 reviewed, **0 retries**: each pod finished its jobs on SIGTERM before exiting. 0 duplicates |
+
+These test behaviour, not speed: the single-node cluster runs inside a 4 GB Docker VM on a laptop, where Kubernetes' own components used about 2.5 of the 8 cores.
+
 The design, trade-offs and scaling path are in [`docs/DESIGN.md`](docs/DESIGN.md). Interview prep and a self-test are in [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md).
 
 ## How it works
@@ -94,9 +104,42 @@ uv run pytest -q
 **CI** (GitHub Actions) runs on every push:
 - lint;
 - the tests against a Postgres service container;
-- an end-to-end smoke test of the real containers (30 webhooks → 30 reviews, no duplicates).
+- an end-to-end smoke test of the real containers (30 webhooks → 30 reviews, no duplicates);
+- the same smoke test on a Kubernetes cluster created in CI (kind + KEDA + the manifests);
+- `terraform fmt` and `terraform validate`.
 
 Pushes to `main` publish the image to GHCR.
+
+## Run on Kubernetes
+
+`deploy/k8s/` holds Kustomize manifests:
+- **Postgres** as a StatefulSet with a persistent volume (a managed database in production);
+- the **API** as a 2-replica Deployment with readiness (`/readyz`, checks the database) and liveness (`/healthz`) probes, a PodDisruptionBudget and zero-downtime rolling updates;
+- **workers** as a Deployment that **KEDA** scales on queue depth: replicas = ceil(running + ready jobs / 4), from 1 to 8. A 15-minute termination grace period lets a removed pod finish its jobs;
+- non-root, read-only containers with all capabilities dropped, and a wait-for-database init container.
+
+```bash
+kind create cluster --name rpcloud --config deploy/k8s/kind.yaml
+docker build -t reviewpilot-cloud:dev . && kind load docker-image reviewpilot-cloud:dev --name rpcloud
+helm repo add kedacore https://kedacore.github.io/charts
+helm install keda kedacore/keda --namespace keda --create-namespace --wait
+kubectl apply -k deploy/k8s/overlays/local          # fake GitHub + fake LLM, no keys
+uv run python loadtest/k8s.py all                    # smoke, autoscale, kill, rollout
+```
+
+The local overlay runs the fake reviewer. Real reviews run tests in ReviewPilot's Docker sandbox, which needs a Docker daemon; on Kubernetes that would be a per-job sandbox (gVisor or Kata Containers), not the node's Docker socket.
+
+## Infrastructure as code (Terraform)
+
+`deploy/terraform/` describes the Google Cloud VM and its firewall. The live deployment was imported into it, and `terraform plan` reports **no changes**: the code matches what is running.
+
+```bash
+cd deploy/terraform
+cp terraform.tfvars.example terraform.tfvars        # set project
+terraform init && terraform plan
+terraform apply                                     # create (or update) the VM and firewall
+terraform destroy                                   # remove everything
+```
 
 ## Configuration
 
@@ -120,7 +163,9 @@ The reviewer itself reads ReviewPilot's settings (`REVIEWPILOT_PROVIDER`, `ANTHR
 src/rpcloud/   api, queue, worker, jobs, github_app, http_retry, metrics, logs, db, config,
                fake_github (for tests), fake_llm (for load tests), cli
 tests/         queue guarantees, webhooks, auth, end-to-end flows with failures
-loadtest/      run.py (scaling, chaos, flaky, redelivery, smoke), locustfile.py, results/
-deploy/        prometheus, alerts, grafana dashboard, Caddy, prod compose, gcp/ scripts
+loadtest/      run.py (scaling, chaos, flaky, redelivery, smoke), k8s.py (smoke, autoscale,
+               kill, rollout), locustfile.py, results/
+deploy/        prometheus, alerts, grafana dashboard, Caddy, prod compose, gcp/ scripts,
+               k8s/ (Kustomize + KEDA), terraform/ (the GCP VM and firewall)
 vendor/        the ReviewPilot wheel (so builds need no access to its repository)
 ```

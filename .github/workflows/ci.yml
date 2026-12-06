@@ -47,8 +47,50 @@ jobs:
         if: failure()
         run: docker compose -f compose.yaml -f compose.loadtest.yaml logs --tail 200
 
+  k8s:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Build the image
+        run: docker build -t reviewpilot-cloud:dev .
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: rpcloud
+          config: deploy/k8s/kind.yaml
+      - name: Load the image, install KEDA, deploy the local overlay
+        run: |
+          kind load docker-image reviewpilot-cloud:dev --name rpcloud
+          helm repo add kedacore https://kedacore.github.io/charts
+          helm install keda kedacore/keda --namespace keda --create-namespace --wait --timeout 5m
+          kubectl apply -k deploy/k8s/overlays/local
+          kubectl -n reviewpilot rollout status statefulset/postgres --timeout=180s
+          kubectl -n reviewpilot rollout status deploy/api --timeout=180s
+          kubectl -n reviewpilot rollout status deploy/worker --timeout=180s
+      - name: Smoke test on Kubernetes (30 webhooks -> 30 reviews, no duplicates)
+        run: uv run python loadtest/k8s.py smoke
+      - name: State on failure
+        if: failure()
+        run: |
+          kubectl -n reviewpilot get pods,scaledobject,hpa
+          kubectl -n reviewpilot logs deploy/api --tail 100
+          kubectl -n reviewpilot logs deploy/worker --tail 100
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=deploy/terraform fmt -check
+      - run: terraform -chdir=deploy/terraform init -backend=false -input=false
+      - run: terraform -chdir=deploy/terraform validate
+
   publish:
-    needs: e2e
+    needs: [e2e, k8s]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

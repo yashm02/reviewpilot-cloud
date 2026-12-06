@@ -5,3 +5,8 @@ __pycache__/
 .ruff_cache/
 deploy/gcp/prod.env
 *.pem
+
+# Terraform: local state and the real project ID stay out of git
+deploy/terraform/.terraform/
+deploy/terraform/*.tfstate*
+deploy/terraform/terraform.tfvars

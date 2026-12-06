@@ -1,0 +1,21 @@
+# ReviewPilot Cloud on Kubernetes: Postgres, the webhook API, and workers that KEDA
+# scales on queue depth. Overlays add secrets and environment-specific settings.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: reviewpilot
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - api.yaml
+  - worker.yaml
+  - keda.yaml
+configMapGenerator:
+  - name: rpcloud-config
+    literals:
+      - RPCLOUD_WORKER_THREADS=4          # KEDA's target below is "4 jobs per worker pod"
+      - RPCLOUD_DB_POOL_SIZE=6
+      - RPCLOUD_REVIEWER=reviewpilot
+generatorOptions:
+  disableNameSuffixHash: true             # KEDA's TriggerAuthentication refers to names verbatim
+labels:
+  - pairs: {app.kubernetes.io/part-of: reviewpilot-cloud}
