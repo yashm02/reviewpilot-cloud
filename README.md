@@ -10,6 +10,16 @@ Prometheus + Grafana: traffic, queue depth, latency, errors, LLM tokens
 
 ![Grafana dashboard during a load test: 500 webhooks, 4 workers, 3% of GitHub calls failing](docs/img/grafana.png)
 
+## Live demo
+
+On 25 Dec 2026 the deployed service reviewed [this pull request](https://github.com/yashm02/reviewpilot-demo/pull/1):
+GitHub sent the webhook, a worker ran the review (Gemini, 4 turns, 3 tool calls, 102 s) and posted it.
+It caught both planted bugs: broken pagination and floating-point money maths, which breaks the repository's own rules.
+
+<img src="docs/img/live-review.png" alt="The review ReviewPilot Cloud posted on the demo pull request" width="560">
+
+The GCP VM was then shut down to stop its cost. It can be recreated with `terraform apply` (below).
+
 ## Results (local load and chaos tests)
 
 Simulated 2-second reviews, 400 webhooks at 50/s, 4 threads per worker container:
@@ -86,6 +96,9 @@ uv run pytest -q
 ```
 
 ## Deploy (Google Cloud, one VM)
+
+> Status: the demo deployment ran from 6 to 25 Dec 2026 and was then destroyed with
+> `terraform destroy` to stop billing. The steps below (or `deploy/terraform`) recreate it.
 
 1. **Create a GitHub App:**
    - Webhook URL: `https://<vm-ip-with-dashes>.sslip.io/webhooks/github`, plus a webhook secret.
